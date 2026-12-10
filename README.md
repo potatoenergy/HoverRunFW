@@ -4,8 +4,7 @@
 управлением от пульта **HotRC DS600** через приёмник F-06A (PWM), без Arduino
 и ESP32 между ними.
 
-Модульная переработка [hwalli92/HoverRunFW](https://github.com/hwalli92/HoverRunFW)
-и [zuzya3010/HoverRunFW](https://github.com/zuzya3010/HoverRunFW).
+Модульная переработка [hwalli92/HoverRunFW](https://github.com/hwalli92/HoverRunFW).
 
 ## Возможности
 
@@ -45,10 +44,10 @@ OpenOCD патчится в `shell.nix` под AT32F413 (id 0x240). Чтобы �
 |---|---|---|
 | CH1 S | Right Sensor Board, R_TX | PB10 |
 | CH2 S | Right Sensor Board, R_RX | PB11 |
-| +5V | **Left Hall Cable**, красный | — |
-| GND | **Left Hall Cable**, чёрный | — |
+| +5V | **Left Hall Cable**, красный | - |
+| GND | **Left Hall Cable**, чёрный | - |
 
-Сигнальные провода — через резистор 1 кОм. Опционально 100 нФ сигнал–GND у
+Сигнальные провода - через резистор 1 кОм. Опционально 100 нФ сигнал–GND у
 платы. EXT-V не подключать.
 
 > На Right Sensor Board нет +5В: чёрный там VSW (~15 В), красный VBat (36–42 В).
@@ -82,17 +81,17 @@ OpenOCD патчится в `shell.nix` под AT32F413 (id 0x240). Чтобы �
 
 ## Конфигурация
 
-Все параметры в `config/config.h`, карта пинов — в `config/boards/`.
+Все параметры в `config/config.h`, карта пинов - в `config/boards/`.
 
 Ключевое:
 
-- `CONTROL_PWM` / `CONTROL_UART` — источник управления
-- `RC_DEADBAND` — мёртвая зона, мкс (увеличить если ползёт в покое)
-- `OUTPUT_RAMP` — плавность (меньше = плавнее, 10–15 для первых пусков)
+- `CONTROL_PWM` / `CONTROL_UART` - источник управления
+- `RC_DEADBAND` - мёртвая зона, мкс (увеличить если ползёт в покое)
+- `OUTPUT_RAMP` - плавность (меньше = плавнее, 10–15 для первых пусков)
 - `RC_CH1_INVERT` / `RC_CH2_INVERT` / `RC_SWAP_CHANNELS`
-- `RC_MAX_SPEED` / `RC_MAX_STEER` — потолок (500 для отладки на весу)
-- `DC_CUR_LIMIT` — токовая отсечка, А
-- `BAT_NUMBER_OF_CELLS` — число банок (10 для сборок 36 В)
+- `RC_MAX_SPEED` / `RC_MAX_STEER` - потолок (500 для отладки на весу)
+- `DC_CUR_LIMIT` - токовая отсечка, А
+- `BAT_NUMBER_OF_CELLS` - число банок (10 для сборок 36 В)
 
 ## Калибровка
 
@@ -129,7 +128,7 @@ tools/        скрипт прошивки
 ## Безопасность
 
 Первый пуск только с поднятыми колёсами. Рамп и токовая отсечка не заменяют
-механическую фиксацию. Не подавать VSW и VBat на приёмник — это 15 В и
+механическую фиксацию. Не подавать VSW и VBat на приёмник - это 15 В и
 36–42 В против допустимых 5 В. При прошивке удерживать кнопку питания, 3V3
 программатора к плате не подключать.
 
@@ -137,8 +136,8 @@ tools/        скрипт прошивки
 
 GPL-3.0-or-later, см. `LICENSE` и `COPYING`.
 
-- Copyright (c) 2023–2026 Potato Energy / ponfertato — модульная переработка,
+- Copyright (c) 2023–2026 Potato Energy / ponfertato - модульная переработка,
   RC-ввод, исправления, документация.
-- Copyright (C) 2017–2018 Rene Hopf, Nico Stute, Niklas Fauth —
+- Copyright (C) 2017–2018 Rene Hopf, Nico Stute, Niklas Fauth -
   hoverboard-firmware-hack.
-- Copyright (C) 2019 Emanuel Feru — FOC-модель.
+- Copyright (C) 2019 Emanuel Feru - FOC-модель.
