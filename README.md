@@ -1,103 +1,294 @@
-# HoverRun Hoverboard Firmware
+<!-- HoverRunFW modular: прошивка гироскутера AT32F413RCT7 под HotRC DS600 -->
+# HoverRunFW modular
 
-This repo is cleaned up and rebuilt code from thanek's Hoverboard Hack Firmware for some of the newer (V5.1) mainboards with the AT32F413RCT7 controller. Original repo can be found here: https://github.com/thanek/hoverboard-firmware-hack
+Прошивка для плат гироскутера **YST-DXT-J20 V4 / V5.1** с микроконтроллером
+**AT32F413RCT7** и прямым управлением от пульта **HotRC DS600** (приёмник F-06A,
+PWM) без промежуточных Arduino/ESP32.
 
----
+Модульная переработка [hwalli92/HoverRunFW](https://github.com/hwalli92/HoverRunFW), наследников
+hoverboard-firmware-hack и hoverboard-firmware-hack-FOC.
 
-## Tools Installation Instructions
+## Возможности
 
-Use the below commands to install the ST-Link Tools:
+- Прямой приём PWM CH1/CH2 на PB10/PB11: EXTI + DWT CYCCNT, точность ~1 мкс.
+- Арминг по нейтрали с автозапоминанием центра, failsafe 150 мс, плавный рамп.
+- Альтернативный режим UART (текстовый протокол `move steer speed checksum;`).
+- Ревизии плат через `config/boards/` и `make BOARD=...`.
+- Исправлены дефекты оригинала: рассинхрон `pwm_res` (64 vs 72 МГц) и «гейт
+  скачков» в основном цикле, заменённый рамповым ограничителем.
+- Все зависимости в репозитории: сборка не требует сети.
 
-```
-sudo apt-get install cmake
-sudo apt-get install libusb-1.0.0
-git clone https://github.com/texane/stlink.git
-cd stlink
-make release
-cd build/Release 
-sudo make install
-sudo ldconfig
-```
+## Структура
 
-Use the below commands to install OpenOCD:
+| Каталог | Назначение |
+|---|---|
+| `app/` | точка входа, оркестрация модулей |
+| `core/` | тактирование, millis/delay, poweroff, обработчики ядра |
+| `config/` | конфиг прошивки и карты пинов ревизий плат |
+| `drivers/motor/` | FOC-драйвер моторов, DMA ISR, токовая отсечка |
+| `drivers/rc/` | захват PWM приёмника, арминг, failsafe, маппинг |
+| `drivers/ui/` | светодиоды и буззер |
+| `drivers/diag/` | телеметрия для UART-команды `status` |
+| `services/drive/` | фильтр, микшер, рамп, команда UART |
+| `services/safety/` | батарея, температура, кнопка, бездействие |
+| `vendor/` | нетронутый код оригинала: HAL, CMSIS, FOC, setup, uart, startup, ld, Docs |
+| `tools/` | скрипт прошивки и файлы JLink |
 
-```
-git clone https://github.com/ntfreak/openocd.git
-./bootstrap
-./configure --enable-stlink
-make
-sudo make install
-sudo ldconfig
-```
+## Сборка
 
----
-
-## Build Instructions
-
-The code was compiled with GNU arm-none-eabi-gcc 4.9.3 under ubuntu 16.04 and should be compilable with other versions of the arm-gcc.
-
-To build, clone this repository and run make:
-
-```
-https://github.com/hwalli92/HoverRunFW.git
-make
-```
-
-Only boards with the AT32F413RCT7 controller are supported.
-
----
-
-## Hardware
-
-Source: https://github.com/thanek/hoverboard-firmware-hack
-
-![otter](Docs/pinout.png)
-
----
-
-## Flashing
-To build the firmware, just type "make". Make sure you have specified your gcc-arm-none-eabi binary location in the Makefile ("PREFIX = ...") (version 7 works, there is a version that does not!) (if the ons in linux repos do not work, use the official version: https://developer.arm.com/open-source/gnu-toolchain/gnu-rm/downloads). 
-
-Write to the STM32, there is a debugging header with 3V3, SWCLK, SWDIO and GND (pin 1). Connect GND, SWDIO and SWCLK to your SWD programmer, like the ST-Link found on many STM devboards. Do not power the mainboard from the 3.3V of your programmer!
-
-Make sure you hold the powerbutton or connect a jumper to the power button pins while flashing the firmware, as the controller might release the power latch and switches itself off during flashing. Battery > 36V have to be connected while flashing.
-
-I flashed my AT32 with a ST-Link using the SWD connector.
-
-If you never flashed your mainboard before, the STM is probably locked. To unlock the flash, use the following OpenOCD command:
-
-```
-openocd -f interface/stlink.cfg -f target/stm32f3x.cfg -c init -c "reset halt" -c "stm32f2x unlock 0" -c "shutdown"
+```bash
+nix-shell                   # ARM GCC, make, git, OpenOCD с патчем AT32
+make BOARD=YST_DXT_J20_V51  # или BOARD=YST_DXT_J20_V4
+ls -lh build/hover.hex
 ```
 
-To program, use the following OpenOCD command:
+Флаги совместимости со старым кодом (`-fcommon`,
+`-Wno-implicit-function-declaration`, `-Wno-int-conversion`) уже в Makefile:
+GCC 14/15 иначе считает неявные объявления ошибками.
+
+`setup_project.sh` нужен только для обновления vendor из upstream
+(`./setup_project.sh --force`); после обновления закоммить изменения vendor.
+
+## Прошивка
+
+Удерживая кнопку питания на плате:
+
+```bash
+./tools/flash.sh            # запись
+./tools/flash.sh unlock     # снятие защиты, затем обесточить и снова flash.sh
+make flash-jlink            # альтернатива через JLink (tools/jlink/)
+```
+
+OpenOCD патчится в `shell.nix` (id 0x240, flash 256 КБ, page 2048) и использует
+`CPUTAPID 0x2ba01477`. Чтобы работать без sudo, добавь в `configuration.nix`:
+
+```nix
+services.udev.packages = [ pkgs.openocd ];
+```
+
+после `nixos-rebuild switch` переподключи ST-Link и убери `sudo` из `tools/flash.sh`.
+
+## Карта подключения
+
+Схема ниже интерактивная: узлы кликабельны, таблицы разъёмов раскрываются.
+
+```mermaid
+flowchart LR
+  subgraph RC["Пульт DS600 + приёмник F-06A"]
+    CH1["CH1 S - руль"]
+    CH2["CH2 S - газ"]
+    RCVCC["+5V приёмника"]
+    RCGND["GND приёмника"]
+  end
+  subgraph BOARD["Плата YST-DXT-J20"]
+    PB10["PB10 - R_TX<br/>Right Sensor"]
+    PB11["PB11 - R_RX<br/>Right Sensor"]
+    H5["+5V<br/>Left Hall"]
+    HG["GND<br/>Left Hall"]
+    SWD["SWD<br/>3V3 SWCLK SWDIO GND"]
+  end
+  PROG["ST-Link / JLink"]
+  CH1 -->|резистор 1 кОм| PB10
+  CH2 -->|резистор 1 кОм| PB11
+  H5 --> RCVCC
+  HG --> RCGND
+  PROG --> SWD
+  click PB10 "#right-sensor-board"
+  click PB11 "#right-sensor-board"
+  click H5 "#hall-разъёмы"
+  click SWD "#swd-питание-и-прочее"
+```
+
+> Цвета проводов приведены по фото платы V4 и могут отличаться на V5.1.
+> Ориентируйся на имя сигнала и прозвонку: GND звонится на минус батареи,
+> +5V измеряется мультиметром при включённой плате.
+
+<details id="right-sensor-board">
+<summary><b>Right Sensor Board - сюда подключается приёмник</b></summary>
+
+| Сигнал | Пин МК | Цвет (фото V4) | В прошивке | Куда ведёт |
+|---|---|---|---|---|
+| VSW | - | чёрный | нет | ~15 В после ключа. **Не питание приёмника** |
+| R_TX | PB10 | зелёный | RC CH1 (руль) | CH1 S приёмника через 1 кОм |
+| R_RX | PB11 | синий | RC CH2 (газ) | CH2 S приёмника через 1 кОм |
+| GND | - | жёлтый | общая земля | GND приёмника |
+| PC9 | PC9 | красный | `LLED` | левый светодиод |
+| PB2 | PB2 | чёрный | нет | свободно |
+| PA11 | PA11 | жёлтый | нет | свободно |
+| VBat | - | красный | ADC батареи | 36–42 В. **Не питание приёмника** |
+
+На этом разъёме **нет +5V**. Питание приёмника бери с Hall-разъёма.
+
+</details>
+
+<details>
+<summary><b>Left Sensor Board - UART-режим и диагностика</b></summary>
+
+| Сигнал | Пин МК | Цвет (фото V4) | В прошивке |
+|---|---|---|---|
+| 5V | - | белый | альтернативный источник 5 В (проверить нагрузкой) |
+| PB9 | PB9 | чёрный | нет |
+| PC13 | PC13 | зелёный | `RLED` |
+| PC14 | PC14 | синий | нет |
+| PC15 | PC15 | жёлтый | нет |
+| PA15 | PA15 | красный | нет |
+| PD2 | PD2 | чёрный | нет |
+| VSW | - | зелёный | ~15 В, не использовать |
+| L_TX | PA2 | синий | ADC2 `l_tx2`, в UART-режиме не занят |
+| L_RX | PA3 | жёлтый | ADC2 `l_rx2` |
+| GND | - | красный | земля |
+
+В режиме `CONTROL_UART` используется USART3 на PB10/PB11 (Right Sensor),
+а не этот разъём.
+
+</details>
+
+<details id="hall-разъёмы">
+<summary><b>Hall-разъёмы - питание приёмника и датчики</b></summary>
+
+**Left Hall Cable**
+
+| Сигнал | Пин МК | Цвет (фото V4) |
+|---|---|---|
+| GND | - | чёрный |
+| Hall A | PB5 | зелёный |
+| Hall B | PB6 | синий |
+| Hall C | PB7 | жёлтый |
+| +5V | - | красный |
+
+**Right Hall Cable - цвета инвертированы**
+
+| Сигнал | Пин МК | Цвет (фото V4) |
+|---|---|---|
+| +5V | - | **чёрный** |
+| Hall A | PC10 | зелёный |
+| Hall B | PC11 | синий |
+| Hall C | PC12 | жёлтый |
+| GND | - | **красный** |
+
+Приёмник питается от +5V любого Hall-разъёма. Перед подключением измерь
+напряжение между выбранными проводами: должно быть 4.8–5.2 В.
+
+</details>
+
+<details id="swd-питание-и-прочее">
+<summary><b>SWD, питание и прочее</b></summary>
+
+| Разъём | Контакты | Назначение |
+|---|---|---|
+| SWD | +3V3, SWCLK, SWDIO, GND | прошивка ST-Link/JLink; 3V3 не подключать к внешнему питанию |
+| Battery | +, − | силовая батарея 36–42 В |
+| Charge Connector | 2 контакта | зарядка |
+| Motor Cables | 3 фазы на мотор | левый/правый BLDC |
+| Power Button | 2 контакта | удерживать при прошивке; в работе - выключение |
+
+</details>
+
+<details>
+<summary><b>Соответствие макросов прошивки и пинов</b></summary>
+
+Файл: `config/boards/yst_dxt_j20_v51.h` (V4 наследует его).
+
+| Макрос | Пин / периферия |
+|---|---|
+| `RC_CH1_PIN` / `RC_CH2_PIN` | PB10 / PB11 |
+| `LEFT_HALL_U/V/W` | PB5 / PB6 / PB7 |
+| `RIGHT_HALL_U/V/W` | PC10 / PC11 / PC12 |
+| `LEFT_TIM` | TMR8: PC6, PC7, PC8 + PA7, PB0, PB1 |
+| `RIGHT_TIM` | TMR1: PA8, PA9, PA10 + PB13, PB14, PB15 |
+| `LLED` / `RLED` | PC9 / PC13 |
+| `BUZZER` | PA4 |
+| `BUTTON` / `OFF` | PA1 / PA5 |
+| `CHARGER` | PA12 |
+| `DCLINK` | PC2 |
+| токовые шунты | PC0, PC1, PA0, PC3, PC4, PC5 |
+
+</details>
+
+### Обвязка входов
+
+- Резистор 1 кОм последовательно в каждый сигнальный провод CH1/CH2.
+- Опционально 100 нФ между сигнальным входом и GND у платы (фильтр помех).
+- EXT-V (телеметрия напряжения приёмника) не подключать.
+- Антенну приёмника не тянуть и не резать, разместить вдали от силовых проводов.
+
+## Настройка DS600
+
+- **Бинд:** питание приёмника → кнопка BIND → включить пульт; ровный зелёный = связь.
+- **Микс выключить:** удержание кнопки 3 при включении циклически меняет hybrid;
+  иконки mix на экране должны отсутствовать.
+- **Реверс канала:** удержание кнопки 4 при включении, отклонить стик до упора.
+- **EPA (ходы):** удержание кнопки 5 при включении (на части ревизий - OK + триммеры);
+  для первого пуска газ ~50%.
+- **Failsafe:** при активной связи стик в нейтрали, нажать BIND (мигает ~3 с, затем ровно).
+- **Режим приёмника:** analog 50 Гц, синий индикатор выключен; долгое нажатие
+  BIND 3 с переключает analog/digital (в digital диапазон 500–2500 мкс).
+- Отдельной калибровки стиков нет: центр запоминается прошивкой при арминге.
+- Автовыключение пульта через 15 мин простоя приведёт к failsafe-останову.
+
+## Поведение и индикация
+
+| Состояние | Правый LED | Звук |
+|---|---|---|
+| Нет связи | мигает 2 Гц | тихо |
+| Ждём нейтраль (арминг 0.6 с) | мигает 2 Гц | редкий писк |
+| Armed | горит ровно | короткий писк при арминге |
+| Потеря связи | мигает 2 Гц | быстрый писк, disarm |
+
+При disarm выход к нулю идёт вчетверо быстрее обычного рампа. Повторный арминг
+только с нейтрали.
+
+## Конфигурация
+
+Основные параметры в `config/config.h`:
+
+| Параметр | Смысл |
+|---|---|
+| `CONTROL_PWM` / `CONTROL_UART` | источник управления |
+| `RC_PULSE_MIN/MAX` | допустимые границы импульса, мкс |
+| `RC_DEADBAND` | мёртвая зона, мкс |
+| `RC_ARM_BAND` / `RC_ARM_MS` | допуск и время нейтрали для арминга |
+| `RC_FAILSAFE_MS` | таймаут потери сигнала |
+| `RC_CH1_INVERT` / `RC_CH2_INVERT` / `RC_SWAP_CHANNELS` | реверс и обмен осей |
+| `RC_MAX_SPEED` / `RC_MAX_STEER` | ограничения газа и поворота |
+| `OUTPUT_RAMP` | плавность изменения выхода |
+| `FILTER`, `SPEED_COEFFICIENT`, `STEER_COEFFICIENT` | динамика и микшер |
+| `DC_CUR_LIMIT` | токовая отсечка на мотор, А |
+| `MOTOR_TIMER_CLK_HZ` | должно совпадать с SystemCoreClock (72 МГц) |
+
+## UART-режим
+
+Заменить `CONTROL_PWM` на `CONTROL_UART` в `config/config.h`.
+Скорость 115200, USART3 на PB10/PB11. Команды:
 
 ```
-openocd -f interface/stlink.cfg -f target/stm32f3x.cfg -c init -c "reset halt" -c "flash write_image erase build/hover.hex 0 ihex" -c "shutdown"
+move <steer> <speed> <chksum>;   chksum = steer + speed*1000
+ping | test | start | stop | status | poweroff
 ```
 
----
+`status` возвращает 11 каналов телеметрии: выходы колёс, команду, напряжение,
+ADC батареи, а в RC-режиме ещё длительности импульсов CH1/CH2.
 
-## Troubleshooting
-First, check that power is connected and voltage is >36V while flashing.
-If the board draws more than 100mA in idle, it's probably broken.
+## Калибровка
 
-If the motors do something, but don't rotate smooth and quietly, try to use an alternative phase mapping. Usually, color-correct mapping (blue to blue, green to green, yellow to yellow) works fine. However, some hoverboards have a different layout then others, and this might be the reason your motor isn't spinning.
+- **Батарея:** измерь напряжение мультиметром, запиши в `BAT_CALIB_REAL_VOLTAGE`,
+  значение ADC из `status` - в `BAT_CALIB_ADC`. Число банок - `BAT_NUMBER_OF_CELLS`.
+- **Температура:** `TEMP_CAL_*` заполняется по двум точкам; предупреждения
+  включать только после калибровки.
 
-If using OpenOCD, you will probably encounter a problem with it not recognizing the AT32 as a STM32 ("Cannot identify target as a STM32 family"). You will need to modify and compile OpenOCD, like in https://github.com/bipropellant/bipropellant-hoverboard-firmware/issues/67#issuecomment-516657520, however:
-- Use 0x240 instead of 0x242
-- Use "max_flash_size_in_kb = 256;" instead of "max_flash_size_in_kb = 512;"
-- Modify the debug message to say ATF32F413 instead of ATF32F403
+## Безопасность
 
----
+Первый пуск только с поднятыми колёсами. Рамп и токовая отсечка не заменяют
+механическую фиксацию при отладке. Не подавай VSW/VBat на приёмник - это 15 В
+и 36–42 В, приёмник рассчитан на 5 В.
 
-## Uart Communication
+## Лицензия
 
-You can connect to your hoverboard using UART3 to pins L_TX (PB10), L_RX (PB11) and GND on the left sensor board via RaspberryPI and use some simple commands:
-* ping (you should receive "pong" as a response)
-* status (you should receive basic diagnostic info like speed of motors, battery status, and so on. Response format is like "1:0 2:0 3:54 4:54 5:1491 ...")
-* start (starts both motors with a speed of 100)
-* move [steer] [speed] (sets motor speed and steering)
-* stop (stops both motors)
-* poweroff (shuts the hoverboard down)
-You should terminate commands with ';' or new line characters.
+GPL-3.0-or-later, см. `LICENSE` и `COPYING`. Проект - производная работа GPL-3.0
+кода, перелицензирование в MIT невозможно; vendor-файлы сохраняют оригинальные
+копирайты.
+
+- Copyright (c) 2023-2026 Potato Energy / ponfertato - модульная переработка,
+  RC-ввод, исправления, документация.
+- Copyright (C) 2017-2018 Rene Hopf, Nico Stute, Niklas Fauth - hoverboard-firmware-hack.
+- Copyright (C) 2019 Emanuel Feru - FOC-модель.

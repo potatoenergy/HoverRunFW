@@ -1,4 +1,15 @@
-build/*
-.vscode
-.cproject
-.project
+build/
+.dep/
+*.o
+*.d
+*.lst
+*.elf
+*.hex
+*.bin
+*.map
+.upstream/
+result
+.direnv/
+*.swp
+*~
+# vendor/ намеренно в репозитории: моно-репозиторий

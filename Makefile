@@ -1,158 +1,91 @@
-######################################
-# target
-######################################
 TARGET = hover
-
-######################################
-# building variables
-######################################
-# debug build?
 DEBUG = 1
-# optimization
-OPT = -Og
-
-# Build path
+OPT ?= -Og -fcommon -Wno-implicit-function-declaration -Wno-int-conversion
 BUILD_DIR = build
+BOARD ?= YST_DXT_J20_V51
 
-######################################
-# source
-######################################
-# C sources
-C_SOURCES =  \
-Drivers/HAL_Driver/src/at32f4xx_flash.c \
-Drivers/HAL_Driver/src/at32f4xx_rcc.c \
-Drivers/HAL_Driver/src/at32f4xx_tim.c \
-Drivers/HAL_Driver/src/at32f4xx_gpio.c \
-Drivers/HAL_Driver/src/at32f4xx_adc.c \
-Drivers/HAL_Driver/src/at32f4xx_pwr.c \
-Drivers/HAL_Driver/src/at32f4xx_usart.c \
-Drivers/HAL_Driver/src/at32f4xx_i2c.c \
-Drivers/HAL_Driver/src/at32f4xx_dma.c \
-Drivers/HAL_Driver/src/at32f4xx_exti.c \
-Drivers/HAL_Driver/src/misc.c \
-Src/setup.c \
-Src/main.c \
-Src/bldc.c \
-Src/comms.c \
-Src/uart.c \
-Src/at32f4xx_it.c \
-Src/BLDC_controller_data.c \
-Src/BLDC_controller.c \
-Src/system_at32f4xx.c
+C_SOURCES = \
+app/main.c \
+core/system.c \
+core/interrupts.c \
+drivers/motor/motor.c \
+drivers/rc/rc_pwm.c \
+drivers/ui/ui.c \
+drivers/diag/diag.c \
+services/drive/drive.c \
+services/safety/safety.c \
+vendor/Src/setup.c \
+vendor/Src/uart.c \
+vendor/Src/system_at32f4xx.c \
+vendor/Src/BLDC_controller.c \
+vendor/Src/BLDC_controller_data.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_flash.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_rcc.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_tim.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_gpio.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_adc.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_pwr.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_usart.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_i2c.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_dma.c \
+vendor/Drivers/HAL_Driver/src/at32f4xx_exti.c \
+vendor/Drivers/HAL_Driver/src/misc.c
 
-# ASM sources
-ASM_SOURCES =  \
-startup_at32f413rx_hd.s
+ASM_SOURCES = vendor/startup_at32f413rx_hd.s
 
-
-#######################################
-# binaries
-#######################################
-PREFIX = arm-none-eabi-
+PREFIX ?= arm-none-eabi-
 CC = $(PREFIX)gcc
 AS = $(PREFIX)gcc -x assembler-with-cpp
 CP = $(PREFIX)objcopy
-AR = $(PREFIX)ar
 SZ = $(PREFIX)size
 HEX = $(CP) -O ihex
 BIN = $(CP) -O binary -S
-TOUCH = echo "" > 
-RM = rm
 
-#######################################
-# CFLAGS
-#######################################
-# cpu
-	CPU = -mcpu=cortex-m4
-
-	# fpu
-	FPU=-mfpu=fpv4-sp-d16
-	# float-abi
-	FLOAT-ABI=-mfloat-abi=softfp
-
-# mcu
+CPU = -mcpu=cortex-m4
+FPU = -mfpu=fpv4-sp-d16
+FLOAT-ABI = -mfloat-abi=softfp
 MCU = $(CPU) -mthumb $(FPU) $(FLOAT-ABI)
 
-# macros for gcc
-# AS defines
-AS_DEFS =
+C_DEFS = -DUSE_HAL_DRIVER -DAT32F413Rx_HD -DBOARD_$(BOARD)
 
-# C defines
-C_DEFS =  \
--DUSE_HAL_DRIVER \
--DAT32F413Rx_HD
+C_INCLUDES = \
+-Iconfig \
+-Iconfig/boards \
+-Icore \
+-Idrivers/motor \
+-Idrivers/rc \
+-Idrivers/ui \
+-Idrivers/diag \
+-Iservices/drive \
+-Iservices/safety \
+-Ivendor/Inc \
+-Ivendor/Drivers/HAL_Driver/inc \
+-Ivendor/Drivers/CMSIS/CM4/DeviceSupport \
+-Ivendor/Drivers/CMSIS/CM4/CoreSupport
 
-ifneq ("$(wildcard ./Inc/custom_config.h)","")
-	CUSTOM_CONFIG = 1
-	C_DEFS := $(C_DEFS) -DCUSTOM_CONFIG 
-else
-	CUSTOM_CONFIG = 0
-	C_DEFS := $(C_DEFS)
-endif
-
-# AS includes
-AS_INCLUDES =
-
-# C includes
-C_INCLUDES =  \
--IInc \
--IDrivers/HAL_Driver/inc \
--IDrivers/CMSIS/CM4/DeviceSupport \
--IDrivers/CMSIS/CM4/CoreSupport \
-
-#-IDrivers/AT32F4xx_StdPeriph_Driver/Inc \
-
-# compile gcc flags
-ASFLAGS = $(MCU) $(AS_DEFS) $(AS_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
-
+ASFLAGS = $(MCU) $(C_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
 CFLAGS = $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections -std=gnu11
-
 ifeq ($(DEBUG), 1)
 CFLAGS += -g -gdwarf-2
 endif
-
-
-# Generate dependency information
 CFLAGS += -MMD -MP -MF"$(@:%.o=%.d)" -MT"$(@:%.o=%.d)"
 
-
-#######################################
-# LDFLAGS
-#######################################
-# link script
-LDSCRIPT = AT32F413xC_FLASH.ld
-
-# libraries
+LDSCRIPT = vendor/AT32F413xC_FLASH.ld
 LIBS = -lc -lm -lnosys
-LIBDIR =
-LDFLAGS = $(MCU) -specs=nano.specs -T$(LDSCRIPT) $(LIBDIR) $(LIBS) -Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref -Wl,--gc-sections
+LDFLAGS = $(MCU) -specs=nano.specs -T$(LDSCRIPT) $(LIBS) -Wl,-Map=$(BUILD_DIR)/$(TARGET).map,--cref -Wl,--gc-sections
 
-# default action: build all
-all: post-build	
+all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
 
-post-build: main-build
-	@echo POST
-
-main-build: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
-#@$(MAKE) --no-print-directory target
-
-target: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
-
-#######################################
-# build the application
-#######################################
-# list of objects
 OBJECTS = $(addprefix $(BUILD_DIR)/,$(notdir $(C_SOURCES:.c=.o)))
 vpath %.c $(sort $(dir $(C_SOURCES)))
-# list of ASM program objects
 OBJECTS += $(addprefix $(BUILD_DIR)/,$(notdir $(ASM_SOURCES:.s=.o)))
 vpath %.s $(sort $(dir $(ASM_SOURCES)))
 
-$(BUILD_DIR)/%.o: %.c Inc/config.h Makefile | $(BUILD_DIR)
-	$(CC) -c $(CFLAGS) -Wa,-a,-ad,-alms=$(BUILD_DIR)/$(notdir $(<:.c=.lst)) $< -o $@ -include Inc/at32f4xx_conf.h
+$(BUILD_DIR)/%.o: %.c Makefile | $(BUILD_DIR)
+	$(CC) -c $(CFLAGS) -Wa,-a,-ad,-alms=$(BUILD_DIR)/$(notdir $(<:.c=.lst)) $< -o $@ -include vendor/Inc/at32f4xx_conf.h
 
-$(BUILD_DIR)/%.o: %.s Inc/config.h Makefile | $(BUILD_DIR)
-	$(AS) -c $(CFLAGS) $< -o $@
+$(BUILD_DIR)/%.o: %.s Makefile | $(BUILD_DIR)
+	$(AS) -c $(ASFLAGS) $< -o $@
 
 $(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) Makefile
 	$(CC) $(OBJECTS) $(LDFLAGS) -o $@
@@ -167,26 +100,16 @@ $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf | $(BUILD_DIR)
 $(BUILD_DIR):
 	mkdir -p $@
 
-format:
-	find Src/ Inc/ -iname '*.h' -o -iname '*.c' | xargs clang-format -i
-#######################################
-# clean up
-#######################################
 clean:
 	-rm -fR .dep $(BUILD_DIR)/*
 
 flash:
-	st-flash --reset write $(BUILD_DIR)/$(TARGET).bin 0x8000000
+	./tools/flash.sh
 
 flash-jlink:
-	 JLink.exe -if swd -device Cortex-M4 -speed 4000 -SettingsFile .\JLinkSettings.ini -CommanderScript jlink-command.jlink
+	JLinkExe -if swd -device Cortex-M4 -speed 4000 -SettingsFile ./tools/jlink/JLinkSettings.ini -CommanderScript ./tools/jlink/jlink-command.jlink
 
 unlock:
-	openocd -f interface/stlink-v2.cfg -f target/stm32f1x.cfg -c init -c "reset halt" -c "stm32f1x unlock 0"
+	./tools/flash.sh unlock
 
-#######################################
-# dependencies
-#######################################
 -include $(shell mkdir .dep 2>/dev/null) $(wildcard .dep/*)
-
-# *** EOF ***
