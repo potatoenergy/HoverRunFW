@@ -1,4 +1,4 @@
-# Окружение NixOS: ARM GCC, make, git и OpenOCD с патчем под AT32F413 (id 0x240)
+# Окружение NixOS: ARM GCC, make и OpenOCD с патчем под AT32F413 (id 0x240)
 { pkgs ? import <nixpkgs> {} }:
 let
   openocd-at32 = pkgs.openocd.overrideAttrs (oldAttrs: {
@@ -27,6 +27,5 @@ pkgs.mkShell {
     openocd-at32
     pkgs.gcc-arm-embedded
     pkgs.gnumake
-    pkgs.git
   ];
 }
